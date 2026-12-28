@@ -1,0 +1,382 @@
+@import "tailwindcss";
+
+@theme {
+  /* Font Families */
+  --font-serif: 'Newsreader', 'Playfair Display', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-display: 'Newsreader', 'Playfair Display', serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  /* The Academic Pulse - Primary Foundation (University Navy) */
+  --color-primary: #000d21;
+  --color-primary-container: #002347;
+  --color-on-primary: #ffffff;
+  --color-on-primary-container: #d6e3ff;
+  --color-on-primary-fixed: #eef3fc;
+
+  /* Vibrant Accents - Protea & Jacaranda */
+  --color-secondary: #b22352;
+  --color-secondary-container: #fc5e88;
+  --color-on-secondary: #ffffff;
+  --color-on-secondary-container: #5c0c27;
+  --color-tertiary: #19002c;
+  --color-tertiary-container: #ede6f7;
+  --color-on-tertiary: #ffffff;
+  --color-on-tertiary-container: #2e1065;
+
+  /* Neutral Grounds - Fine Paper (proper ascending elevation: canvas -> containers -> white cards) */
+  --color-surface: #f7f4f1;
+  --color-surface-container: #f0ece7;
+  --color-surface-container-low: #ebe6e0;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-high: #e8e3dd;
+  --color-surface-container-highest: #dcd6cf;
+
+  /* Utility Colors */
+  --color-success: #15803d;
+  --color-warning: #b45309;
+  --color-error: #b91c1c;
+  --color-info: #1d4ed8;
+
+  /* Brand Colors (Legacy Support) */
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-200: #bfdbfe;
+  --color-brand-300: #93c5fd;
+  --color-brand-400: #60a5fa;
+  --color-brand-500: #3b82f6;
+  --color-brand-600: #2563eb;
+  --color-brand-700: #1d4ed8;
+  --color-brand-800: #1e40af;
+  --color-brand-900: #1e3a8a;
+  
+  /* Midnight (Special) */
+  --color-midnight: #0a0c10;
+  --color-slate-luxury: #1e293b;
+
+  /* Text Hierarchy */
+  --color-on-surface: #1c1917;
+  --color-on-surface-variant: #57534e;
+  --color-outline: #78716c;
+  --color-outline-variant: rgba(28, 25, 23, 0.09);
+}
+
+:root {
+  --background: var(--color-surface);
+  --foreground: var(--color-on-surface);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--background);
+  color: var(--foreground);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  line-height: 1.6;
+}
+
+/* Typography: Editorial Contrast */
+h1, h2, h3, h4, h5, h6,
+.headline-lg, .headline-md, .headline-sm,
+.display-lg, .display-md, .display-sm {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.headline-md {
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+
+/* Body Text */
+.body-lg {
+  font-family: var(--font-sans);
+  font-size: 1.125rem;
+  line-height: 1.7;
+}
+
+.body-md {
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+.label-md, .label-sm {
+  font-family: 'Manrope', var(--font-sans);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+/* Glassmorphism Utilities */
+.glass {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+.glass-dark {
+  background: rgba(0, 13, 33, 0.88);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.glass-floating {
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(0, 13, 33, 0.08);
+  box-shadow: 0 8px 30px rgba(0, 13, 33, 0.07);
+}
+
+/* Hero Gradient - Tonal Depth */
+.hero-gradient {
+  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-container) 100%);
+}
+
+.hero-gradient-soft {
+  background: linear-gradient(180deg, var(--color-primary) 0%, var(--color-primary-container) 60%, var(--color-surface) 100%);
+}
+
+/* Button Gradients */
+.btn-gradient {
+  background: var(--color-secondary);
+  color: #ffffff;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.btn-gradient:hover {
+  background: #981c45;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(178, 35, 82, 0.24);
+}
+
+.btn-primary-editorial {
+  background: var(--color-primary);
+  color: #ffffff;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.btn-primary-editorial:hover {
+  background: var(--color-primary-container);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(0, 13, 33, 0.22);
+}
+
+/* Ghost Border Fallback */
+.ghost-border {
+  border: 1px solid rgba(28, 25, 23, 0.09);
+}
+
+/* Section Transitions via background shifts */
+.section-surface {
+  background: var(--color-surface);
+}
+
+.section-surface-elevated {
+  background: var(--color-surface-container);
+}
+
+.section-surface-card {
+  background: #ffffff;
+}
+
+/* Ambient Shadows - Extra Diffused */
+.shadow-ambient {
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04), 0 6px 20px rgba(28, 25, 23, 0.05);
+}
+
+.shadow-ambient-lg {
+  box-shadow: 0 4px 10px rgba(28, 25, 23, 0.05), 0 16px 36px rgba(28, 25, 23, 0.08);
+}
+
+/* Animations */
+.animate-fade-in {
+  animation: fadeIn 0.35s ease-out forwards;
+}
+
+.animate-slide-up {
+  animation: slideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-scale-in {
+  animation: scaleIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from { 
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to { 
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scaleIn {
+  from { 
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to { 
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #ece8e3 25%, #f5f2ee 50%, #ece8e3 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  border-radius: 0.5rem;
+}
+
+/* Hover States */
+.hover-lift {
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+.hover-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 13, 33, 0.06), 0 12px 28px rgba(0, 13, 33, 0.08);
+}
+
+/* Focus States */
+.focus-ghost {
+  outline: none;
+  transition: box-shadow 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.focus-ghost:focus {
+  background: #ffffff;
+  border-color: rgba(178, 35, 82, 0.45);
+  box-shadow: 0 0 0 3px rgba(178, 35, 82, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-slide-up,
+  .animate-scale-in,
+  .skeleton {
+    animation: none;
+  }
+  .hover-lift:hover,
+  .btn-gradient:hover,
+  .btn-primary-editorial:hover {
+    transform: none;
+  }
+}
+
+/* Print Styles */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  
+  @page {
+    size: A4;
+    margin: 0.5in;
+  }
+  
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+/* Utility: Overlapping Elements */
+.overlap-left {
+  margin-left: -24px;
+}
+
+.overlap-right {
+  margin-right: -24px;
+}
+
+.overlap-top {
+  margin-top: -24px;
+}
+
+.overlap-bottom {
+  margin-bottom: -24px;
+}
+
+/* Utility: Large Overlap */
+.overlap-left-lg {
+  margin-left: -48px;
+}
+
+.overlap-right-lg {
+  margin-right: -48px;
+}
+
+/* Exchange Card - Signature Component */
+.exchange-card {
+  background: var(--color-tertiary-container);
+  border-radius: 1rem;
+  padding: 1.5rem;
+  position: relative;
+}
+
+.exchange-card-image {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  border: 3px solid var(--color-surface);
+  position: absolute;
+  top: -20px;
+  left: -20px;
+  object-fit: cover;
+}
+
+/* List Items without divider lines */
+.list-item {
+  padding: 1rem 0;
+  border-bottom: none;
+}
+
+.list-item:hover {
+  background: var(--color-surface-container-low);
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--color-surface-container);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-outline);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-on-surface-variant);
+}
+
+#app {
+  min-height: 100vh;
+}

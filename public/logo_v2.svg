@@ -1,0 +1,60 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="sunGrad" x1="256" y1="88" x2="256" y2="232" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#b22352"/>
+    </linearGradient>
+    <linearGradient id="bridgeGrad" x1="76" y1="292" x2="436" y2="292" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#000d21"/>
+      <stop offset="50%" stop-color="#b22352"/>
+      <stop offset="100%" stop-color="#000d21"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Kganya (Light / Dawn Rays) -->
+  <g stroke="#d9922c" stroke-width="18" stroke-linecap="round">
+    <line x1="256" y1="68" x2="256" y2="108"/>
+    <line x1="176" y1="98" x2="198" y2="132"/>
+    <line x1="336" y1="98" x2="314" y2="132"/>
+    <line x1="118" y1="164" x2="152" y2="184"/>
+    <line x1="394" y1="164" x2="360" y2="184"/>
+  </g>
+
+  <!-- Rising Sun -->
+  <circle cx="256" cy="206" r="54" fill="url(#sunGrad)"/>
+
+  <!-- Sweeping Bridge Arch (Connecting Two Schools) -->
+  <path
+    d="M72 346 C144 218, 368 218, 440 346"
+    stroke="url(#bridgeGrad)"
+    stroke-width="32"
+    stroke-linecap="round"
+  />
+
+  <!-- Open Book Pages / Dual Wings Resting on the Bridge -->
+  <path
+    d="M256 322 C210 278, 146 276, 86 300 L86 392 C146 368, 210 370, 256 414 C302 370, 366 368, 426 392 L426 300 C366 276, 302 278, 256 322 Z"
+    fill="#000d21"
+  />
+  <!-- Inner Crisp Light Pages -->
+  <path
+    d="M244 336 C206 300, 152 298, 106 316 L106 370 C152 352, 206 354, 244 388 Z"
+    fill="#f7f4f1"
+  />
+  <path
+    d="M268 336 C306 300, 360 298, 406 316 L406 370 C360 352, 306 354, 268 388 Z"
+    fill="#f7f4f1"
+  />
+
+  <!-- Central Protea Keystone Connecting Both Pages -->
+  <path
+    d="M256 322 L256 414"
+    stroke="#b22352"
+    stroke-width="14"
+    stroke-linecap="round"
+  />
+  <circle cx="256" cy="284" r="14" fill="#b22352"/>
+
+  <!-- Grounded Foundation Span -->
+  <rect x="72" y="424" width="368" height="20" rx="10" fill="#000d21"/>
+</svg>
