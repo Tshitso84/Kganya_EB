@@ -1,49 +1,43 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { authFetch } from '../lib/firebase';
+import { isSupabaseConfigured } from '../lib/supabase';
+import {
+  createMasterclass,
+  createResource,
+  createSchool,
+  createSchoolShare,
+  createSession,
+  createSessionLog,
+  deleteResourceById,
+  enrollInMasterclass,
+  getDashboardSummary,
+  getReportsSummary,
+  getSchoolById,
+  listMasterclasses,
+  listResources,
+  listSchoolShares,
+  listSchools,
+  listSessionLogs,
+  listSessions,
+  listSubjects,
+  rateResourceById,
+  updateMyProfile,
+  updateSchoolShareStatus,
+  updateSessionById,
+  verifySessionLog,
+} from '../lib/supabaseApi';
 import { db, queueForSync } from '../lib/offlineDB';
 import { useAppStore } from '../stores/appStore';
-import type {
-  DashboardSummary,
-  Masterclass,
-  ReportsSummary,
-  Resource,
-  School,
-  SchoolShare,
-  SessionLog,
-  TutoringSession,
-  User,
-} from '../types';
+import type { Resource, School, TutoringSession } from '../types';
 
 const isOffline = () => typeof navigator !== 'undefined' && !navigator.onLine;
-
-async function readJson<T>(res: Response): Promise<T> {
-  if (res.status === 204) {
-    return undefined as T;
-  }
-  if (!res.ok) {
-    let message = 'Request failed. Please try again.';
-    try {
-      const body = await res.json();
-      if (body && typeof body.error === 'string') {
-        message = body.error;
-      }
-    } catch {
-      // Ignore non-JSON error body
-    }
-    throw new Error(message);
-  }
-  return res.json() as Promise<T>;
-}
+const canQueryOnline = () => isSupabaseConfigured && !isOffline();
 
 export function useDashboardSummary() {
   const userId = useAppStore((s) => s.user?.id);
   return useQuery({
     queryKey: ['dashboard', userId],
-    queryFn: async () => {
-      const res = await authFetch('/api/dashboard');
-      return readJson<DashboardSummary>(res);
-    },
-    enabled: !!userId && !isOffline(),
+    queryFn: () => getDashboardSummary(),
+    enabled: !!userId && canQueryOnline(),
   });
 }
 
@@ -51,11 +45,8 @@ export function useReportsSummary() {
   const userId = useAppStore((s) => s.user?.id);
   return useQuery({
     queryKey: ['reports', userId],
-    queryFn: async () => {
-      const res = await authFetch('/api/reports');
-      return readJson<ReportsSummary>(res);
-    },
-    enabled: !!userId && !isOffline(),
+    queryFn: () => getReportsSummary(),
+    enabled: !!userId && canQueryOnline(),
   });
 }
 
@@ -65,20 +56,14 @@ export function useUpdateProfile() {
   const setSchool = useAppStore((s) => s.setSchool);
 
   return useMutation({
-    mutationFn: async (payload: {
+    mutationFn: (payload: {
       first_name?: string;
       last_name?: string;
       phone?: string | null;
       sace_number?: string | null;
       role?: 'teacher' | 'student' | 'parent';
       school_id?: string | null;
-    }) => {
-      const res = await authFetch('/api/me', {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-      });
-      return readJson<{ user: User; school: School | null }>(res);
-    },
+    }) => updateMyProfile(payload),
     onSuccess: (data) => {
       setUser(data.user);
       setSchool(data.school ?? null);
@@ -96,14 +81,13 @@ export function useSchools() {
       if (isOffline()) {
         return db.schools.toArray();
       }
-      const res = await authFetch('/api/schools');
-      const data = await readJson<School[]>(res);
+      const data = await listSchools();
       if (data.length > 0) {
         await db.schools.bulkPut(data).catch(() => {});
       }
       return data;
     },
-    enabled: isAuthenticated || isOffline(),
+    enabled: (isSupabaseConfigured && isAuthenticated) || isOffline(),
   });
 }
 
@@ -114,10 +98,9 @@ export function useSchool(id: string) {
       if (isOffline()) {
         return db.schools.get(id);
       }
-      const res = await authFetch(`/api/schools/${encodeURIComponent(id)}`);
-      return readJson<School>(res);
+      return getSchoolById(id);
     },
-    enabled: !!id,
+    enabled: !!id && (isSupabaseConfigured || isOffline()),
   });
 }
 
@@ -135,19 +118,13 @@ export function useResources(filters?: { subject?: string; grade?: number; type?
           return true;
         });
       }
-      const params = new URLSearchParams();
-      if (filters?.subject) params.set('subject', filters.subject);
-      if (filters?.grade) params.set('grade', String(filters.grade));
-      if (filters?.type) params.set('type', filters.type);
-      const query = params.toString();
-      const res = await authFetch(`/api/resources${query ? `?${query}` : ''}`);
-      const data = await readJson<Resource[]>(res);
+      const data = await listResources(filters);
       if (data.length > 0) {
         await db.resources.bulkPut(data).catch(() => {});
       }
       return data;
     },
-    enabled: isAuthenticated,
+    enabled: isSupabaseConfigured && isAuthenticated,
   });
 }
 
@@ -188,11 +165,7 @@ export function useCreateResource() {
         return offlineResource;
       }
 
-      const res = await authFetch('/api/resources', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      return readJson<Resource>(res);
+      return createResource(payload);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['resources'] });
@@ -206,13 +179,8 @@ export function useCreateResource() {
 export function useRateResource() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ resourceId, rating }: { resourceId: string; rating: number }) => {
-      const res = await authFetch(`/api/resources/${encodeURIComponent(resourceId)}/rate`, {
-        method: 'POST',
-        body: JSON.stringify({ rating }),
-      });
-      return readJson<Resource>(res);
-    },
+    mutationFn: ({ resourceId, rating }: { resourceId: string; rating: number }) =>
+      rateResourceById(resourceId, rating),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['resources'] });
     },
@@ -222,12 +190,7 @@ export function useRateResource() {
 export function useDeleteResource() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (resourceId: string) => {
-      const res = await authFetch(`/api/resources/${encodeURIComponent(resourceId)}`, {
-        method: 'DELETE',
-      });
-      return readJson<void>(res);
-    },
+    mutationFn: (resourceId: string) => deleteResourceById(resourceId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['resources'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
@@ -245,14 +208,13 @@ export function useSessions() {
       if (isOffline()) {
         return db.sessions.toArray();
       }
-      const res = await authFetch('/api/sessions');
-      const data = await readJson<TutoringSession[]>(res);
+      const data = await listSessions();
       if (data.length > 0) {
         await db.sessions.bulkPut(data).catch(() => {});
       }
       return data;
     },
-    enabled: !!userId,
+    enabled: !!userId && (isSupabaseConfigured || isOffline()),
   });
 }
 
@@ -288,11 +250,7 @@ export function useCreateSession() {
         return offlineSession;
       }
 
-      const res = await authFetch('/api/sessions', {
-        method: 'POST',
-        body: JSON.stringify(session),
-      });
-      return readJson<TutoringSession>(res);
+      return createSession(session);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sessions'] });
@@ -306,21 +264,12 @@ export function useUpdateSession() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({
-      id,
-      ...updates
-    }: {
+    mutationFn: (payload: {
       id: string;
       status?: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
       meeting_link?: string | null;
       notes?: string | null;
-    }) => {
-      const res = await authFetch(`/api/sessions/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify(updates),
-      });
-      return readJson<TutoringSession>(res);
-    },
+    }) => updateSessionById(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sessions'] });
       queryClient.invalidateQueries({ queryKey: ['session-logs'] });
@@ -338,31 +287,24 @@ export function useSessionLogs() {
       if (isOffline()) {
         return db.sessionLogs.toArray();
       }
-      const res = await authFetch('/api/session-logs');
-      const data = await readJson<SessionLog[]>(res);
+      const data = await listSessionLogs();
       if (data.length > 0) {
         await db.sessionLogs.bulkPut(data).catch(() => {});
       }
       return data;
     },
-    enabled: !!userId,
+    enabled: !!userId && (isSupabaseConfigured || isOffline()),
   });
 }
 
 export function useCreateSessionLog() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: {
+    mutationFn: (payload: {
       session_id?: string | null;
       date: string;
       hours: number;
-    }) => {
-      const res = await authFetch('/api/session-logs', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      return readJson<SessionLog>(res);
-    },
+    }) => createSessionLog(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['session-logs'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
@@ -375,13 +317,8 @@ export function useVerifySessionLog() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ logId, verified }: { logId: string; verified: boolean }) => {
-      const res = await authFetch(`/api/session-logs/${encodeURIComponent(logId)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ verified }),
-      });
-      return readJson<SessionLog>(res);
-    },
+    mutationFn: ({ logId, verified }: { logId: string; verified: boolean }) =>
+      verifySessionLog(logId, verified),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['session-logs'] });
       queryClient.invalidateQueries({ queryKey: ['reports'] });
@@ -395,10 +332,9 @@ export function useSubjects() {
     queryKey: ['subjects'],
     queryFn: async () => {
       if (isOffline()) return [];
-      const res = await authFetch('/api/subjects');
-      return readJson<string[]>(res);
+      return listSubjects();
     },
-    enabled: isAuthenticated,
+    enabled: isSupabaseConfigured && isAuthenticated,
   });
 }
 
@@ -420,11 +356,7 @@ export function useCreateSchool() {
         return offlineSchool;
       }
 
-      const res = await authFetch('/api/schools', {
-        method: 'POST',
-        body: JSON.stringify(school),
-      });
-      return readJson<School>(res);
+      return createSchool(school);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['schools'] });
@@ -438,24 +370,15 @@ export function useSchoolShares() {
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   return useQuery({
     queryKey: ['school-shares'],
-    queryFn: async () => {
-      const res = await authFetch('/api/shares');
-      return readJson<SchoolShare[]>(res);
-    },
-    enabled: isAuthenticated && !isOffline(),
+    queryFn: () => listSchoolShares(),
+    enabled: isAuthenticated && canQueryOnline(),
   });
 }
 
 export function useCreateSchoolShare() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (receiverSchoolId: string) => {
-      const res = await authFetch('/api/shares', {
-        method: 'POST',
-        body: JSON.stringify({ receiver_school_id: receiverSchoolId }),
-      });
-      return readJson<SchoolShare>(res);
-    },
+    mutationFn: (receiverSchoolId: string) => createSchoolShare(receiverSchoolId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['school-shares'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
@@ -467,13 +390,8 @@ export function useCreateSchoolShare() {
 export function useUpdateSchoolShare() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: 'active' | 'rejected' }) => {
-      const res = await authFetch(`/api/shares/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status }),
-      });
-      return readJson<SchoolShare>(res);
-    },
+    mutationFn: ({ id, status }: { id: string; status: 'active' | 'rejected' }) =>
+      updateSchoolShareStatus(id, status),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['school-shares'] });
       queryClient.invalidateQueries({ queryKey: ['reports'] });
@@ -485,18 +403,15 @@ export function useMasterclasses() {
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   return useQuery({
     queryKey: ['masterclasses'],
-    queryFn: async () => {
-      const res = await authFetch('/api/masterclasses');
-      return readJson<Masterclass[]>(res);
-    },
-    enabled: isAuthenticated && !isOffline(),
+    queryFn: () => listMasterclasses(),
+    enabled: isAuthenticated && canQueryOnline(),
   });
 }
 
 export function useCreateMasterclass() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: {
+    mutationFn: (payload: {
       title: string;
       description: string;
       subject: string;
@@ -505,13 +420,7 @@ export function useCreateMasterclass() {
       duration_minutes: number;
       meeting_link?: string | null;
       recording_url?: string | null;
-    }) => {
-      const res = await authFetch('/api/masterclasses', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      return readJson<Masterclass>(res);
-    },
+    }) => createMasterclass(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['masterclasses'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
@@ -523,12 +432,7 @@ export function useCreateMasterclass() {
 export function useEnrollMasterclass() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (masterclassId: string) => {
-      const res = await authFetch(`/api/masterclasses/${encodeURIComponent(masterclassId)}/enroll`, {
-        method: 'POST',
-      });
-      return readJson<{ enrolled: boolean }>(res);
-    },
+    mutationFn: (masterclassId: string) => enrollInMasterclass(masterclassId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['masterclasses'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
@@ -538,21 +442,9 @@ export function useEnrollMasterclass() {
 }
 
 export function useWhatsAppStatus() {
-  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
-  return useQuery({
-    queryKey: ['whatsapp-status'],
-    queryFn: async () => {
-      try {
-        const res = await authFetch('/api/notifications/whatsapp/status');
-        if (!res.ok) return false;
-        const data = (await res.json()) as { configured?: boolean };
-        return Boolean(data?.configured);
-      } catch {
-        return false;
-      }
-    },
-    enabled: isAuthenticated && !isOffline(),
-    staleTime: 1000 * 60 * 5,
-    retry: false,
-  });
+  return {
+    data: false,
+    isLoading: false,
+    isError: false,
+  };
 }

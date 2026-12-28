@@ -5,7 +5,7 @@
     "": {
       "name": "kganya-edu-bridge",
       "dependencies": {
-        "@supabase/supabase-js": "^2.103.0",
+        "@supabase/supabase-js": "^2.121.0",
         "@tanstack/react-query": "^5.97.0",
         "@types/express": "^5.0.6",
         "@types/node": "^26.6.12",

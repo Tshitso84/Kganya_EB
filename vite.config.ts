@@ -19,7 +19,7 @@ export default defineConfig({
           groups: [
             { name: 'vendor-react', test: /node_modules\/(react|react-dom|react-router-dom)/ },
             { name: 'vendor-motion', test: /node_modules\/framer-motion/ },
-            { name: 'vendor-firebase', test: /node_modules\/firebase/ }
+            { name: 'vendor-supabase', test: /node_modules\/@supabase/ }
           ]
         }
       }

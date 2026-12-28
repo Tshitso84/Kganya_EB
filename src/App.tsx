@@ -1,8 +1,9 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
-import { auth, authFetch } from './lib/firebase';
+import type { Session } from '@supabase/supabase-js';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { getCurrentProfile } from './lib/supabaseApi';
 import { syncToServer } from './lib/offlineDB';
 import { useAppStore } from './stores/appStore';
 import { Layout } from './components/patterns/Layout';
@@ -50,6 +51,7 @@ function PageLoader() {
 }
 
 function AppContent() {
+  const navigate = useNavigate();
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const setUser = useAppStore((s) => s.setUser);
   const setSchool = useAppStore((s) => s.setSchool);
@@ -60,23 +62,41 @@ function AppContent() {
   const [authInitialized, setAuthInitialized] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
+    if (!isSupabaseConfigured || !supabase) {
+      logout();
+      queryClient.clear();
+      setAuthInitialized(true);
+      return;
+    }
+
+    let cancelled = false;
+
+    const applySession = async (session: Session | null) => {
+      if (cancelled) return;
+
+      if (!session?.user) {
         logout();
         queryClient.clear();
         setAuthInitialized(true);
         return;
       }
 
-      setPhotoUrl(firebaseUser.photoURL ?? null);
+      const meta = session.user.user_metadata ?? {};
+      const avatar =
+        typeof meta.avatar_url === 'string'
+          ? meta.avatar_url
+          : typeof meta.picture === 'string'
+            ? meta.picture
+            : null;
+      setPhotoUrl(avatar);
 
       try {
-        const res = await authFetch('/api/me');
-        if (res.ok) {
-          const data = await res.json();
-          if (data.user) {
-            setUser(data.user);
-            setSchool(data.school ?? null);
+        const data = await getCurrentProfile();
+        if (!cancelled && data.user) {
+          setUser(data.user);
+          setSchool(data.school ?? null);
+          if (!data.school && sessionStorage.getItem('kganya_school_register_draft')) {
+            navigate('/register', { replace: true });
           }
         }
         if (navigator.onLine) {
@@ -88,21 +108,37 @@ function AppContent() {
       } catch (err) {
         console.error('Failed to sync authenticated user profile:', err);
       } finally {
-        setAuthInitialized(true);
+        if (!cancelled) {
+          setAuthInitialized(true);
+        }
       }
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      applySession(data.session);
     });
 
-    return () => unsubscribe();
-  }, [setUser, setSchool, setPhotoUrl, logout]);
+    const { data: subscriptionData } = supabase.auth.onAuthStateChange((_event, session) => {
+      applySession(session);
+    });
+
+    return () => {
+      cancelled = true;
+      subscriptionData.subscription.unsubscribe();
+    };
+  }, [setUser, setSchool, setPhotoUrl, logout, navigate]);
 
   useEffect(() => {
     const handleOnline = async () => {
       setIsOnline(true);
       setOffline(false);
-      if (auth.currentUser) {
-        const result = await syncToServer();
-        if (result.synced > 0) {
-          queryClient.invalidateQueries();
+      if (isSupabaseConfigured && supabase) {
+        const { data } = await supabase.auth.getSession();
+        if (data.session) {
+          const result = await syncToServer();
+          if (result.synced > 0) {
+            queryClient.invalidateQueries();
+          }
         }
       }
     };

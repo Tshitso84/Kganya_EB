@@ -1,6 +1,14 @@
 import Dexie, { Table } from 'dexie';
 import type { School, User, Resource, TutoringSession, SessionLog } from '../types';
-import { authFetch } from './firebase';
+import { isSupabaseConfigured } from './supabase';
+import {
+  createResource,
+  createSchool,
+  createSession,
+  createSessionLog,
+  deleteResourceById,
+  updateSessionById,
+} from './supabaseApi';
 
 export interface PendingSyncItem {
   id: string;
@@ -33,15 +41,8 @@ export class KganyaOfflineDB extends Dexie {
 
 export const db = new KganyaOfflineDB();
 
-const TABLE_ENDPOINTS: Record<string, string> = {
-  schools: '/api/schools',
-  resources: '/api/resources',
-  sessions: '/api/sessions',
-  sessionLogs: '/api/session-logs',
-};
-
 export async function syncToServer(): Promise<{ synced: number; failed: number }> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  if (!isSupabaseConfigured || (typeof navigator !== 'undefined' && !navigator.onLine)) {
     return { synced: 0, failed: 0 };
   }
 
@@ -50,44 +51,54 @@ export async function syncToServer(): Promise<{ synced: number; failed: number }
   let failed = 0;
 
   for (const item of pending) {
-    const endpoint = TABLE_ENDPOINTS[item.table];
-    if (!endpoint) {
-      await db.pendingSync.delete(item.id);
-      continue;
-    }
-
     try {
       const record = (item.data ?? {}) as Record<string, unknown>;
-      let res: Response;
 
-      if (item.operation === 'create') {
-        const { id: _localId, created_at: _c, updated_at: _u, ...payload } = record;
-        res = await authFetch(endpoint, {
-          method: 'POST',
-          body: JSON.stringify(payload),
+      if (item.table === 'schools' && item.operation === 'create') {
+        const { id: _id, created_at: _c, updated_at: _u, ...payload } = record;
+        await createSchool(payload as Partial<School>);
+        synced++;
+      } else if (item.table === 'resources' && item.operation === 'create') {
+        const { id: _id, created_at: _c, updated_at: _u, ...payload } = record;
+        await createResource(payload as Partial<Resource>);
+        synced++;
+      } else if (
+        item.table === 'resources' &&
+        item.operation === 'delete' &&
+        typeof record.id === 'string'
+      ) {
+        await deleteResourceById(record.id);
+        synced++;
+      } else if (item.table === 'sessions' && item.operation === 'create') {
+        const { id: _id, created_at: _c, updated_at: _u, ...payload } = record;
+        await createSession(payload as Partial<TutoringSession>);
+        synced++;
+      } else if (
+        item.table === 'sessions' &&
+        item.operation === 'update' &&
+        typeof record.id === 'string'
+      ) {
+        await updateSessionById(
+          record as {
+            id: string;
+            status?: TutoringSession['status'];
+            meeting_link?: string | null;
+            notes?: string | null;
+            scheduled_at?: string;
+            duration_minutes?: number;
+          },
+        );
+        synced++;
+      } else if (item.table === 'sessionLogs' && item.operation === 'create') {
+        await createSessionLog({
+          session_id: typeof record.session_id === 'string' ? record.session_id : null,
+          date: String(record.date ?? new Date().toISOString().slice(0, 10)),
+          hours: Number(record.hours ?? 1),
         });
-      } else if (item.operation === 'update' && typeof record.id === 'string') {
-        const { id, ...payload } = record;
-        res = await authFetch(`${endpoint}/${encodeURIComponent(id)}`, {
-          method: 'PATCH',
-          body: JSON.stringify(payload),
-        });
-      } else if (item.operation === 'delete' && typeof record.id === 'string') {
-        res = await authFetch(`${endpoint}/${encodeURIComponent(record.id)}`, {
-          method: 'DELETE',
-        });
-      } else {
-        await db.pendingSync.delete(item.id);
-        continue;
+        synced++;
       }
 
-      if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 429)) {
-        await db.pendingSync.delete(item.id);
-        if (res.ok) synced++;
-        else failed++;
-      } else {
-        failed++;
-      }
+      await db.pendingSync.delete(item.id);
     } catch (error) {
       console.error('Sync failed for queued item:', item.id, error);
       failed++;

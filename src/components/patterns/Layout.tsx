@@ -2,7 +2,7 @@ import { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Award, BarChart3, BookOpen, Users, LayoutDashboard, LogOut } from 'lucide-react';
 import { useAppStore } from '../../stores/appStore';
-import { logOut } from '../../lib/firebase';
+import { signOutSupabase } from '../../lib/supabase';
 import { UserAvatar } from '../primitives/UserAvatar';
 import { assetUrl } from '../../lib/urls';
 
@@ -24,7 +24,7 @@ export function Layout({ children }: LayoutProps) {
   const isProfileActive = location.pathname === '/profile';
 
   const handleLogout = async () => {
-    await logOut().catch(() => {});
+    await signOutSupabase().catch(() => {});
     logout();
   };
 

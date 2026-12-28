@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
@@ -6,8 +6,11 @@ import { Button } from '../primitives/Button';
 import { Input } from '../primitives/Input';
 import { useAppStore } from '../../stores/appStore';
 import { useCreateSchool } from '../../hooks/useApi';
-import { auth, authFetch, signInWithGoogle } from '../../lib/firebase';
+import { isSupabaseConfigured, signInWithGoogle, supabase } from '../../lib/supabase';
+import { getCurrentProfile } from '../../lib/supabaseApi';
 import { assetUrl } from '../../lib/urls';
+
+const DRAFT_STORAGE_KEY = 'kganya_school_register_draft';
 
 interface SchoolForm {
   name: string;
@@ -41,15 +44,57 @@ export function SchoolRegister() {
   const [step, setStep] = useState(1);
   const [selectedType, setSelectedType] = useState<'public' | 'model_c' | 'private'>('public');
   const [submitError, setSubmitError] = useState('');
-  const { register, handleSubmit, formState: { errors } } = useForm<SchoolForm>();
+  const [isRedirecting, setIsRedirecting] = useState(false);
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<SchoolForm>();
   const setSchool = useAppStore((s) => s.setSchool);
   const setUser = useAppStore((s) => s.setUser);
+  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const createSchool = useCreateSchool();
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(DRAFT_STORAGE_KEY);
+      if (!raw) return;
+      const draft = JSON.parse(raw) as {
+        selectedType?: 'public' | 'model_c' | 'private';
+        form?: Partial<SchoolForm>;
+      };
+      if (draft.selectedType) setSelectedType(draft.selectedType);
+      if (draft.form) reset(draft.form);
+      setStep(2);
+    } catch {
+      // Ignore malformed draft
+    }
+  }, [reset]);
 
   const onSubmit = async (data: SchoolForm) => {
     setSubmitError('');
-    const slug = data.name.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-');
+    if (!isSupabaseConfigured || !supabase) {
+      setSubmitError(
+        'Supabase is not configured yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to finish registration.',
+      );
+      return;
+    }
 
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) {
+      try {
+        sessionStorage.setItem(
+          DRAFT_STORAGE_KEY,
+          JSON.stringify({ selectedType, form: data }),
+        );
+        setIsRedirecting(true);
+        await signInWithGoogle();
+      } catch (error) {
+        setIsRedirecting(false);
+        setSubmitError(
+          error instanceof Error ? error.message : 'Google Sign-In failed. Please try again.',
+        );
+      }
+      return;
+    }
+
+    const slug = data.name.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-');
     const schoolPayload = {
       ...data,
       type: selectedType,
@@ -59,16 +104,13 @@ export function SchoolRegister() {
     };
 
     try {
-      if (!auth.currentUser) {
-        await signInWithGoogle();
-      }
       const created = await createSchool.mutateAsync(schoolPayload);
-      const meRes = await authFetch('/api/me');
-      if (meRes.ok) {
-        const me = await meRes.json();
+      sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+      try {
+        const me = await getCurrentProfile();
         setUser(me.user);
         setSchool(me.school ?? created);
-      } else {
+      } catch {
         setSchool(created);
       }
       setStep(3);
@@ -246,12 +288,15 @@ export function SchoolRegister() {
                     size="lg"
                     className="w-full btn-primary-editorial"
                     variant="secondary"
-                    isLoading={createSchool.isPending}
+                    isLoading={createSchool.isPending || isRedirecting}
+                    disabled={!isSupabaseConfigured}
                   >
-                    Complete Registration
+                    {isAuthenticated ? 'Complete Registration' : 'Sign in with Google & Register'}
                   </Button>
                   <p className="text-center text-xs text-on-surface-variant mt-4">
-                    You&apos;ll be signed in with Google as the administrator for this school.
+                    {isAuthenticated
+                      ? 'Your signed-in Google account will become the administrator for this school.'
+                      : 'Your form details are saved while you sign in with Google as the school administrator.'}
                   </p>
                 </div>
               </form>

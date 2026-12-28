@@ -1,14 +1,11 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, School, ShieldCheck } from 'lucide-react';
 import { Button } from '../primitives/Button';
-import { auth, authFetch, signInWithGoogle } from '../../lib/firebase';
-import { useAppStore } from '../../stores/appStore';
+import { isSupabaseConfigured, signInWithGoogle } from '../../lib/supabase';
 import { assetUrl } from '../../lib/urls';
 
 export function Login() {
-  const navigate = useNavigate();
-  const { setUser, setSchool, setPhotoUrl } = useAppStore();
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
@@ -17,19 +14,8 @@ export function Login() {
     setIsLoading(true);
     try {
       await signInWithGoogle();
-      setPhotoUrl(auth.currentUser?.photoURL ?? null);
-      const res = await authFetch('/api/me');
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || 'Could not load your account profile.');
-      }
-      const data = await res.json();
-      setUser(data.user);
-      setSchool(data.school ?? null);
-      navigate(data.school ? '/' : '/register');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign-in failed. Please try again.');
-    } finally {
       setIsLoading(false);
     }
   };
@@ -57,6 +43,12 @@ export function Login() {
 
         <div className="bg-white p-8 rounded-2xl shadow-ambient border border-primary/[0.06] animate-scale-in">
           <div className="space-y-5">
+            {!isSupabaseConfigured && (
+              <div className="bg-amber-50 border border-amber-200 text-amber-900 p-3.5 rounded-xl text-sm">
+                Sign-in is awaiting Supabase configuration. Add <code className="font-mono text-xs">VITE_SUPABASE_URL</code> and <code className="font-mono text-xs">VITE_SUPABASE_ANON_KEY</code> to enable Google Sign-In.
+              </div>
+            )}
+
             {error && (
               <div className="bg-red-50 border border-red-200 text-red-800 p-3.5 rounded-xl text-sm text-center">
                 {error}
@@ -68,6 +60,7 @@ export function Login() {
               size="lg"
               variant="secondary"
               isLoading={isLoading}
+              disabled={!isSupabaseConfigured}
               onClick={handleGoogleSignIn}
               className="w-full btn-primary-editorial h-12 text-sm font-semibold flex items-center justify-center gap-3 group"
             >
