@@ -7,6 +7,7 @@ import { Input } from '../primitives/Input';
 import { useAppStore } from '../../stores/appStore';
 import { useCreateSchool } from '../../hooks/useApi';
 import { auth, authFetch, signInWithGoogle } from '../../lib/firebase';
+import { assetUrl } from '../../lib/urls';
 
 interface SchoolForm {
   name: string;
@@ -85,7 +86,7 @@ export function SchoolRegister() {
         <div className="max-w-4xl mx-auto px-4 md:px-6 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2.5 group">
             <img
-              src="/favicon.svg"
+              src={assetUrl('favicon.svg')}
               alt="Kganya-Edu-Bridge"
               className="w-9 h-9 rounded-lg shadow-sm transition-transform group-hover:scale-105"
             />

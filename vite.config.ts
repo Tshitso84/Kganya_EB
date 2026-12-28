@@ -2,7 +2,11 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const rawBase = (process.env.VITE_BASE_PATH || '/').trim();
+const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+
 export default defineConfig({
+  base,
   server: {
     host: '0.0.0.0',
     port: 3000,
@@ -33,16 +37,17 @@ export default defineConfig({
         theme_color: '#000d21',
         background_color: '#fcf9f8',
         display: 'standalone',
-        start_url: '/',
+        start_url: base,
+        scope: base,
         icons: [
           {
-            src: '/favicon.svg',
+            src: `${base}favicon.svg`,
             sizes: 'any',
             type: 'image/svg+xml',
             purpose: 'any'
           },
           {
-            src: '/pwa-icon.jpg',
+            src: `${base}pwa-icon.jpg`,
             sizes: '1024x1024',
             type: 'image/jpeg',
             purpose: 'maskable any'

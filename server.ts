@@ -163,9 +163,45 @@ async function resolveCurrentUser(req: AuthRequest) {
   return getOrCreateUser(decoded.uid, decoded.email ?? '', decoded.name ?? null);
 }
 
+function parseAllowedOrigins(): Set<string> {
+  const raw = process.env['CORS_ORIGINS'] ?? '';
+  const origins = raw
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter((origin) => {
+      try {
+        const parsed = new URL(origin);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+      } catch {
+        return false;
+      }
+    });
+  return new Set(origins);
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+
+  const allowedOrigins = parseAllowedOrigins();
+  if (allowedOrigins.size > 0) {
+    app.use('/api', (req, res, next) => {
+      const originHeader = req.headers.origin;
+      const origin = typeof originHeader === 'string' ? originHeader.replace(/\/+$/, '') : '';
+      if (origin && allowedOrigins.has(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type');
+        res.setHeader('Access-Control-Max-Age', '86400');
+      }
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+      next();
+    });
+  }
 
   // Profile & Onboarding
   app.get('/api/me', requireAuth, async (req: AuthRequest, res) => {

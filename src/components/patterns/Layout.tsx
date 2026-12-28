@@ -4,6 +4,7 @@ import { Award, BarChart3, BookOpen, Users, LayoutDashboard, LogOut } from 'luci
 import { useAppStore } from '../../stores/appStore';
 import { logOut } from '../../lib/firebase';
 import { UserAvatar } from '../primitives/UserAvatar';
+import { assetUrl } from '../../lib/urls';
 
 interface LayoutProps {
   children: ReactNode;
@@ -35,7 +36,7 @@ export function Layout({ children }: LayoutProps) {
           {/* Brand */}
           <Link to="/" className="flex items-center gap-2.5 group shrink-0">
             <img
-              src="/favicon.svg"
+              src={assetUrl('favicon.svg')}
               alt="Kganya-Edu-Bridge"
               className="w-9 h-9 rounded-lg shadow-sm transition-transform group-hover:scale-105"
             />

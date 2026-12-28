@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, School, ShieldCheck } from 'lucide-react';
 import { Button } from '../primitives/Button';
 import { auth, authFetch, signInWithGoogle } from '../../lib/firebase';
 import { useAppStore } from '../../stores/appStore';
+import { assetUrl } from '../../lib/urls';
 
 export function Login() {
   const navigate = useNavigate();
@@ -40,7 +41,7 @@ export function Login() {
         <div className="text-center mb-8 animate-fade-in">
           <Link to="/" className="inline-flex items-center gap-3 group mb-6">
             <img
-              src="/favicon.svg"
+              src={assetUrl('favicon.svg')}
               alt="Kganya-Edu-Bridge"
               className="w-11 h-11 rounded-xl shadow-sm transition-transform group-hover:scale-105"
             />

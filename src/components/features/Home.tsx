@@ -3,6 +3,7 @@ import { Play, School, Users, BookOpen, GraduationCap, ArrowRight, Globe, Shield
 import { useRef, useState } from 'react';
 import { Button } from '../primitives/Button';
 import { Link, useNavigate } from 'react-router-dom';
+import { assetUrl } from '../../lib/urls';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -60,7 +61,7 @@ export function Home() {
         <div className="max-w-7xl mx-auto flex items-center justify-between glass-floating px-8 py-4 rounded-xl shadow-ambient">
           <Link to="/" className="flex items-center gap-4 group cursor-pointer">
             <img
-              src="/favicon.svg"
+              src={assetUrl('favicon.svg')}
               alt="Kganya-Edu-Bridge Logo"
               className="w-12 h-12 rounded-xl shadow-sm transition-transform group-hover:scale-105"
             />
@@ -165,14 +166,14 @@ export function Home() {
             >
               <div className="w-full aspect-[4/5] bg-surface-container-low rounded-xl overflow-hidden shadow-editorial relative">
                 <img 
-                  src="/hero-academic.jpg" 
+                  src={assetUrl('hero-academic.jpg')} 
                   className="w-full h-full object-cover scale-105" 
                   alt="South African students collaborating in library"
                 />
               </div>
               {/* Overlapping Card */}
               <div className="absolute -bottom-12 -left-12 exchange-card w-64 shadow-ambient-lg hover-lift">
-                <img src="/hero-campus.jpg" className="exchange-card-image" alt="Roedean School campus courtyard" />
+                <img src={assetUrl('hero-campus.jpg')} className="exchange-card-image" alt="Roedean School campus courtyard" />
                 <div className="pt-8">
                   <h4 className="font-serif text-xl text-primary italic font-bold">Roedean School</h4>
                   <p className="text-xs font-mono text-secondary uppercase tracking-widest mt-1 font-bold">Active Exchange</p>
@@ -263,7 +264,7 @@ export function Home() {
       {/* Final Action — High Editorial CTA */}
       <section className="py-48 bg-surface-container-low transition-all z-20 relative">
         <div className="max-w-4xl mx-auto px-8 text-center">
-          <img src="/logo_v2.svg" className="w-24 h-24 mx-auto mb-16" alt="Kganya-Edu-Bridge Emblem" />
+          <img src={assetUrl('logo_v2.svg')} className="w-24 h-24 mx-auto mb-16" alt="Kganya-Edu-Bridge Emblem" />
           <h2 className="text-6xl md:text-8xl font-serif font-black text-primary leading-[0.9] mb-12">Building the <br/><span className="underline decoration-secondary decoration-8 underline-offset-8">Reciprocal Age.</span></h2>
           <div className="flex flex-col sm:flex-row gap-8 justify-center items-center mt-20">
             <Link to="/register">
@@ -284,7 +285,7 @@ export function Home() {
         <div className="max-w-7xl mx-auto px-8 grid md:grid-cols-4 gap-20">
           <div className="md:col-span-2">
             <div className="flex items-center gap-4 mb-12">
-               <img src="/logo-mark-dark.svg" className="w-12 h-12" alt="Kganya-Edu-Bridge" />
+               <img src={assetUrl('logo-mark-dark.svg')} className="w-12 h-12" alt="Kganya-Edu-Bridge" />
                <span className="text-3xl font-serif font-black text-white">Kganya Edu Bridge</span>
             </div>
             <p className="text-white/40 text-xl font-sans leading-relaxed max-w-sm">
