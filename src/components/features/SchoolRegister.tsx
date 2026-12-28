@@ -9,6 +9,11 @@ import { useCreateSchool } from '../../hooks/useApi';
 import { isSupabaseConfigured, signInWithGoogle, supabase } from '../../lib/supabase';
 import { getCurrentProfile } from '../../lib/supabaseApi';
 import { assetUrl } from '../../lib/urls';
+import {
+  SOUTH_AFRICAN_PROVINCES,
+  SOUTH_AFRICAN_REGIONS_BY_PROVINCE,
+  type SouthAfricanProvince,
+} from '../../lib/constants';
 
 const DRAFT_STORAGE_KEY = 'kganya_school_register_draft';
 
@@ -23,16 +28,6 @@ interface SchoolForm {
   phone: string;
 }
 
-const provinces = [
-  'Eastern Cape', 'Free State', 'Gauteng', 'KwaZulu-Natal',
-  'Limpopo', 'Mpumalanga', 'Northern Cape', 'North West', 'Western Cape',
-];
-
-const regions = [
-  'Johannesburg', 'Ekurhuleni', 'Tshwane', 'Cape Town', 'eThekwini',
-  'Nelson Mandela Bay', 'Other Metro', 'Rural',
-];
-
 const schoolTypes = [
   { value: 'public', label: 'Public School', description: 'Government Quintile 1–3 school' },
   { value: 'model_c', label: 'Model C School', description: 'Former state-aided public school' },
@@ -45,11 +40,31 @@ export function SchoolRegister() {
   const [selectedType, setSelectedType] = useState<'public' | 'model_c' | 'private'>('public');
   const [submitError, setSubmitError] = useState('');
   const [isRedirecting, setIsRedirecting] = useState(false);
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<SchoolForm>();
+  const {
+    register,
+    handleSubmit,
+    reset,
+    watch,
+    setValue,
+    formState: { errors },
+  } = useForm<SchoolForm>();
   const setSchool = useAppStore((s) => s.setSchool);
   const setUser = useAppStore((s) => s.setUser);
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const createSchool = useCreateSchool();
+
+  const selectedProvince = watch('province');
+  const selectedRegion = watch('region');
+  const availableRegions: readonly string[] =
+    selectedProvince && selectedProvince in SOUTH_AFRICAN_REGIONS_BY_PROVINCE
+      ? SOUTH_AFRICAN_REGIONS_BY_PROVINCE[selectedProvince as SouthAfricanProvince]
+      : [];
+
+  useEffect(() => {
+    if (selectedRegion && !availableRegions.includes(selectedRegion)) {
+      setValue('region', '');
+    }
+  }, [selectedProvince, selectedRegion, availableRegions, setValue]);
 
   useEffect(() => {
     try {
@@ -230,7 +245,7 @@ export function SchoolRegister() {
                       className="w-full px-4 py-2.5 bg-white border border-primary/15 rounded-lg focus-ghost text-primary text-sm"
                     >
                       <option value="">Select Province</option>
-                      {provinces.map((p) => (
+                      {SOUTH_AFRICAN_PROVINCES.map((p) => (
                         <option key={p} value={p}>{p}</option>
                       ))}
                     </select>
@@ -243,14 +258,17 @@ export function SchoolRegister() {
                 <div className="grid sm:grid-cols-2 gap-5">
                   <div>
                     <label className="block text-sm font-medium text-primary mb-2 label-md">
-                      Region
+                      Region / District
                     </label>
                     <select
-                      {...register('region', { required: 'Region is required' })}
-                      className="w-full px-4 py-2.5 bg-white border border-primary/15 rounded-lg focus-ghost text-primary text-sm"
+                      {...register('region', { required: 'Region or district is required' })}
+                      disabled={!selectedProvince}
+                      className="w-full px-4 py-2.5 bg-white border border-primary/15 rounded-lg focus-ghost text-primary text-sm disabled:bg-surface-container disabled:text-on-surface-variant disabled:cursor-not-allowed"
                     >
-                      <option value="">Select Region</option>
-                      {regions.map((r) => (
+                      <option value="">
+                        {selectedProvince ? 'Select Region / District' : 'Select a province first'}
+                      </option>
+                      {availableRegions.map((r) => (
                         <option key={r} value={r}>{r}</option>
                       ))}
                     </select>
