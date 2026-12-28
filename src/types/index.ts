@@ -147,3 +147,37 @@ export interface ReportsSummary {
   sessionsByStatus: Array<{ status: string; count: number }>;
   schoolsByProvince: Array<{ province: string; count: number }>;
 }
+
+export type AuditAction =
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'status_change'
+  | 'verify'
+  | 'enroll'
+  | 'unenroll'
+  | 'register';
+
+export type AuditEntityType =
+  | 'school'
+  | 'user'
+  | 'resource'
+  | 'tutoring_session'
+  | 'session_log'
+  | 'school_share'
+  | 'masterclass'
+  | 'masterclass_enrollment';
+
+export interface AuditLog {
+  id: string;
+  school_id: string | null;
+  actor_id: string | null;
+  actor_email: string | null;
+  actor_name: string | null;
+  action: AuditAction;
+  entity_type: AuditEntityType;
+  entity_id: string | null;
+  summary: string;
+  changes: Record<string, unknown> | null;
+  created_at: string;
+}

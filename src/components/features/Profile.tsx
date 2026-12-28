@@ -195,6 +195,31 @@ export function Profile() {
           </form>
         </CardContent>
       </Card>
+
+      {user?.role === 'admin' && (
+        <Card padding="md" elevated>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-secondary/10 text-secondary flex items-center justify-center shrink-0">
+                <Shield className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-serif font-semibold text-primary">
+                  School Audit Logs
+                </h2>
+                <p className="text-xs text-on-surface-variant">
+                  Review and export read-only records of changes made at your school.
+                </p>
+              </div>
+            </div>
+            <Link to="/audit-logs">
+              <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto">
+                View Audit Logs
+              </Button>
+            </Link>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

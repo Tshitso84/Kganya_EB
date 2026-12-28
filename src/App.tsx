@@ -32,6 +32,9 @@ const Reports = lazy(() =>
 const Profile = lazy(() =>
   import('./components/features/Profile').then((m) => ({ default: m.Profile })),
 );
+const AuditLogs = lazy(() =>
+  import('./components/features/AuditLogs').then((m) => ({ default: m.AuditLogs })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -182,6 +185,7 @@ function AppContent() {
               <Route path="/tutoring" element={<Tutoring />} />
               <Route path="/exchange" element={<Partnerships />} />
               <Route path="/reports" element={<Reports />} />
+              <Route path="/audit-logs" element={<AuditLogs />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="/register" element={<SchoolRegister />} />
               <Route path="/login" element={<Navigate to="/" replace />} />

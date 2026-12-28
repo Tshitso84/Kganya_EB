@@ -12,6 +12,7 @@ import {
   getDashboardSummary,
   getReportsSummary,
   getSchoolById,
+  listAuditLogs,
   listMasterclasses,
   listResources,
   listSchoolShares,
@@ -24,6 +25,7 @@ import {
   updateSchoolShareStatus,
   updateSessionById,
   verifySessionLog,
+  type AuditLogFilters,
 } from '../lib/supabaseApi';
 import { db, queueForSync } from '../lib/offlineDB';
 import { useAppStore } from '../stores/appStore';
@@ -447,4 +449,15 @@ export function useWhatsAppStatus() {
     isLoading: false,
     isError: false,
   };
+}
+
+export function useAuditLogs(filters?: AuditLogFilters) {
+  const userId = useAppStore((s) => s.user?.id);
+  const role = useAppStore((s) => s.user?.role);
+  return useQuery({
+    queryKey: ['audit-logs', userId, filters],
+    queryFn: () => listAuditLogs(filters),
+    enabled: !!userId && role === 'admin' && canQueryOnline(),
+    staleTime: 1000 * 30,
+  });
 }

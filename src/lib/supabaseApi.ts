@@ -1,5 +1,6 @@
 import { requireSupabase } from './supabase';
 import type {
+  AuditLog,
   DashboardSummary,
   Masterclass,
   ReportsSummary,
@@ -679,3 +680,57 @@ export async function getReportsSummary(): Promise<ReportsSummary> {
     })),
   };
 }
+
+export interface AuditLogFilters {
+  action?: string;
+  entity_type?: string;
+  search?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+  offset?: number;
+}
+
+function escapeIlikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+export async function listAuditLogs(
+  filters?: AuditLogFilters,
+): Promise<{ logs: AuditLog[]; total: number }> {
+  const sb = requireSupabase();
+  const limit = Math.min(Math.max(filters?.limit ?? 50, 1), 200);
+  const offset = Math.max(filters?.offset ?? 0, 0);
+
+  let query = sb
+    .from('audit_logs')
+    .select('*', { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .range(offset, offset + limit - 1);
+
+  if (filters?.action) {
+    query = query.eq('action', filters.action);
+  }
+  if (filters?.entity_type) {
+    query = query.eq('entity_type', filters.entity_type);
+  }
+  if (filters?.from && /^\d{4}-\d{2}-\d{2}$/.test(filters.from)) {
+    query = query.gte('created_at', `${filters.from}T00:00:00.000Z`);
+  }
+  if (filters?.to && /^\d{4}-\d{2}-\d{2}$/.test(filters.to)) {
+    query = query.lte('created_at', `${filters.to}T23:59:59.999Z`);
+  }
+  if (filters?.search && filters.search.trim()) {
+    const escaped = escapeIlikePattern(filters.search.trim());
+    query = query.ilike('summary', `%${escaped}%`);
+  }
+
+  const { data, error, count } = await query;
+  if (error) throw error;
+
+  return {
+    logs: (data ?? []) as AuditLog[],
+    total: count ?? (data?.length ?? 0),
+  };
+}
+

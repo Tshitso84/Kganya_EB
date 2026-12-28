@@ -642,3 +642,346 @@ grant execute on function public.rate_resource(uuid, integer) to authenticated;
 
 revoke all on function public.update_session_status(uuid, text) from public;
 grant execute on function public.update_session_status(uuid, text) to authenticated;
+
+-- 6. Immutable Audit Logs (append-only via database triggers; school-admin read only)
+create table if not exists public.audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  school_id uuid references public.schools(id) on delete set null,
+  actor_id uuid references public.users(id) on delete set null,
+  actor_email text,
+  actor_name text,
+  action text not null check (action in ('create', 'update', 'delete', 'status_change', 'verify', 'enroll', 'unenroll', 'register')),
+  entity_type text not null check (entity_type in ('school', 'user', 'resource', 'tutoring_session', 'session_log', 'school_share', 'masterclass', 'masterclass_enrollment')),
+  entity_id text,
+  summary text not null,
+  changes jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists audit_logs_school_created_idx on public.audit_logs(school_id, created_at desc);
+create index if not exists audit_logs_actor_created_idx on public.audit_logs(actor_id, created_at desc);
+create index if not exists audit_logs_entity_created_idx on public.audit_logs(entity_type, created_at desc);
+
+alter table public.audit_logs enable row level security;
+
+-- No INSERT, UPDATE, or DELETE policies: clients can never forge, edit, or delete audit entries.
+drop policy if exists audit_logs_select_admin on public.audit_logs;
+create policy audit_logs_select_admin on public.audit_logs
+  for select to authenticated
+  using (
+    public.current_user_role() = 'admin'
+    and public.current_user_school_id() is not null
+    and school_id = public.current_user_school_id()
+  );
+
+create or replace function public.write_audit_log(
+  p_school_id uuid,
+  p_action text,
+  p_entity_type text,
+  p_entity_id text,
+  p_summary text,
+  p_changes jsonb default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_email text;
+  v_name text;
+  v_school uuid := p_school_id;
+begin
+  if v_uid is not null then
+    select email,
+           nullif(trim(coalesce(first_name, '') || ' ' || coalesce(last_name, '')), ''),
+           coalesce(v_school, school_id)
+      into v_email, v_name, v_school
+      from public.users
+     where id = v_uid;
+  end if;
+
+  insert into public.audit_logs (
+    school_id,
+    actor_id,
+    actor_email,
+    actor_name,
+    action,
+    entity_type,
+    entity_id,
+    summary,
+    changes
+  )
+  values (
+    v_school,
+    v_uid,
+    v_email,
+    coalesce(v_name, v_email, 'System'),
+    p_action,
+    p_entity_type,
+    p_entity_id,
+    p_summary,
+    p_changes
+  );
+end;
+$$;
+
+revoke all on function public.write_audit_log(uuid, text, text, text, text, jsonb) from public, anon, authenticated;
+
+create or replace function public.audit_row_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_old jsonb;
+  v_new jsonb;
+  v_diff jsonb := '{}'::jsonb;
+  v_key text;
+  v_action text;
+  v_entity_type text;
+  v_entity_id text;
+  v_school_id uuid;
+  v_summary text;
+  v_ignored_keys text[] := array['updated_at', 'created_at', 'id'];
+begin
+  if tg_op = 'INSERT' then
+    v_new := to_jsonb(new);
+    v_action := 'create';
+  elsif tg_op = 'UPDATE' then
+    v_old := to_jsonb(old);
+    v_new := to_jsonb(new);
+    v_action := 'update';
+  else
+    v_old := to_jsonb(old);
+    v_action := 'delete';
+  end if;
+
+  -- Compute changed fields diff for UPDATE (skip timestamp-only or noisy aggregate recalculations)
+  if tg_op = 'UPDATE' then
+    for v_key in select jsonb_object_keys(v_new)
+    loop
+      if v_key = any(v_ignored_keys) then
+        continue;
+      end if;
+      if tg_table_name = 'resources' and v_key in ('rating', 'rating_count') then
+        continue;
+      end if;
+      if (v_old -> v_key) is distinct from (v_new -> v_key) then
+        if v_key = 'content' then
+          v_diff := v_diff || jsonb_build_object(
+            v_key,
+            jsonb_build_object('before', '(previous content)', 'after', '(updated content)')
+          );
+        else
+          v_diff := v_diff || jsonb_build_object(
+            v_key,
+            jsonb_build_object('before', v_old -> v_key, 'after', v_new -> v_key)
+          );
+        end if;
+      end if;
+    end loop;
+
+    if v_diff = '{}'::jsonb then
+      return new;
+    end if;
+  end if;
+
+  case tg_table_name
+    when 'schools' then
+      v_entity_type := 'school';
+      v_entity_id := coalesce(v_new->>'id', v_old->>'id');
+      v_school_id := nullif(v_entity_id, '')::uuid;
+      if tg_op = 'INSERT' then
+        v_action := 'register';
+        v_summary := 'Registered school "' || coalesce(v_new->>'name', 'Unnamed') || '"';
+      elsif tg_op = 'UPDATE' then
+        v_summary := 'Updated school profile for "' || coalesce(v_new->>'name', 'Unnamed') || '"';
+      else
+        v_summary := 'Removed school "' || coalesce(v_old->>'name', 'Unnamed') || '"';
+      end if;
+
+    when 'users' then
+      v_entity_type := 'user';
+      v_entity_id := coalesce(v_new->>'id', v_old->>'id');
+      v_school_id := nullif(coalesce(v_new->>'school_id', v_old->>'school_id'), '')::uuid;
+      if tg_op = 'INSERT' then
+        v_summary := 'Created member profile for ' || coalesce(v_new->>'email', 'member');
+      elsif tg_op = 'UPDATE' then
+        if (v_old->>'role') is distinct from (v_new->>'role') then
+          v_action := 'status_change';
+          v_summary := 'Changed role for ' || coalesce(v_new->>'email', 'member') || ' from ' || coalesce(v_old->>'role', '-') || ' to ' || coalesce(v_new->>'role', '-');
+        elsif (v_old->>'school_id') is distinct from (v_new->>'school_id') then
+          v_summary := 'Updated school affiliation for ' || coalesce(v_new->>'email', 'member');
+        else
+          v_summary := 'Updated profile for ' || coalesce(v_new->>'email', 'member');
+        end if;
+      else
+        v_summary := 'Removed member profile for ' || coalesce(v_old->>'email', 'member');
+      end if;
+
+    when 'resources' then
+      v_entity_type := 'resource';
+      v_entity_id := coalesce(v_new->>'id', v_old->>'id');
+      v_school_id := nullif(coalesce(v_new->>'school_id', v_old->>'school_id'), '')::uuid;
+      if tg_op = 'INSERT' then
+        v_summary := 'Published resource "' || coalesce(v_new->>'title', 'Untitled') || '" (' || coalesce(v_new->>'subject', '') || ')';
+        v_diff := jsonb_build_object(
+          'subject', v_new->'subject',
+          'grade', v_new->'grade',
+          'type', v_new->'type',
+          'language', v_new->'language',
+          'is_shared', v_new->'is_shared'
+        );
+      elsif tg_op = 'UPDATE' then
+        v_summary := 'Updated resource "' || coalesce(v_new->>'title', 'Untitled') || '"';
+      else
+        v_summary := 'Deleted resource "' || coalesce(v_old->>'title', 'Untitled') || '"';
+        v_diff := jsonb_build_object('subject', v_old->'subject', 'grade', v_old->'grade', 'type', v_old->'type');
+      end if;
+
+    when 'tutoring_sessions' then
+      v_entity_type := 'tutoring_session';
+      v_entity_id := coalesce(v_new->>'id', v_old->>'id');
+      v_school_id := nullif(coalesce(v_new->>'school_id', v_old->>'school_id'), '')::uuid;
+      if tg_op = 'INSERT' then
+        v_summary := 'Scheduled ' || coalesce(v_new->>'subject', '') || ' tutoring session';
+        v_diff := jsonb_build_object(
+          'subject', v_new->'subject',
+          'scheduled_at', v_new->'scheduled_at',
+          'duration_minutes', v_new->'duration_minutes',
+          'status', v_new->'status'
+        );
+      elsif tg_op = 'UPDATE' then
+        if (v_old->>'status') is distinct from (v_new->>'status') then
+          v_action := 'status_change';
+          v_summary := coalesce(v_new->>'subject', 'Tutoring') || ' session status changed from ' || coalesce(v_old->>'status', '-') || ' to ' || coalesce(v_new->>'status', '-');
+        else
+          v_summary := 'Updated ' || coalesce(v_new->>'subject', '') || ' tutoring session';
+        end if;
+      else
+        v_summary := 'Deleted ' || coalesce(v_old->>'subject', '') || ' tutoring session';
+      end if;
+
+    when 'session_logs' then
+      v_entity_type := 'session_log';
+      v_entity_id := coalesce(v_new->>'id', v_old->>'id');
+      select school_id into v_school_id
+        from public.users
+       where id = nullif(coalesce(v_new->>'tutor_id', v_old->>'tutor_id'), '')::uuid;
+      if tg_op = 'INSERT' then
+        v_summary := 'Logged ' || coalesce(v_new->>'hours', '0') || ' tutoring hour(s) for ' || coalesce(v_new->>'date', '');
+        v_diff := jsonb_build_object('date', v_new->'date', 'hours', v_new->'hours', 'verified', v_new->'verified');
+      elsif tg_op = 'UPDATE' then
+        if (v_old->>'verified') is distinct from (v_new->>'verified') then
+          v_action := 'verify';
+          if coalesce((v_new->>'verified')::boolean, false) then
+            v_summary := 'Verified ' || coalesce(v_new->>'hours', '0') || ' tutoring hour(s) (' || coalesce(v_new->>'date', '') || ')';
+          else
+            v_summary := 'Revoked verification for ' || coalesce(v_new->>'hours', '0') || ' tutoring hour(s) (' || coalesce(v_new->>'date', '') || ')';
+          end if;
+        else
+          v_summary := 'Updated tutoring log (' || coalesce(v_new->>'date', '') || ')';
+        end if;
+      else
+        v_summary := 'Deleted tutoring log (' || coalesce(v_old->>'date', '') || ')';
+      end if;
+
+    when 'school_shares' then
+      v_entity_type := 'school_share';
+      v_entity_id := coalesce(v_new->>'id', v_old->>'id');
+      if tg_op = 'INSERT' then
+        v_school_id := nullif(v_new->>'giver_school_id', '')::uuid;
+        v_summary := 'Sent school partnership request';
+        v_diff := jsonb_build_object('receiver_school_id', v_new->'receiver_school_id', 'status', v_new->'status');
+      elsif tg_op = 'UPDATE' then
+        v_school_id := nullif(v_new->>'receiver_school_id', '')::uuid;
+        v_action := 'status_change';
+        v_summary := 'Updated school partnership status to ' || coalesce(v_new->>'status', '-');
+      else
+        v_school_id := nullif(v_old->>'giver_school_id', '')::uuid;
+        v_summary := 'Removed school partnership';
+      end if;
+
+    when 'masterclasses' then
+      v_entity_type := 'masterclass';
+      v_entity_id := coalesce(v_new->>'id', v_old->>'id');
+      v_school_id := nullif(coalesce(v_new->>'school_id', v_old->>'school_id'), '')::uuid;
+      if tg_op = 'INSERT' then
+        v_summary := 'Created masterclass "' || coalesce(v_new->>'title', 'Untitled') || '"';
+        v_diff := jsonb_build_object('subject', v_new->'subject', 'sace_points', v_new->'sace_points', 'scheduled_at', v_new->'scheduled_at');
+      elsif tg_op = 'UPDATE' then
+        v_summary := 'Updated masterclass "' || coalesce(v_new->>'title', 'Untitled') || '"';
+      else
+        v_summary := 'Deleted masterclass "' || coalesce(v_old->>'title', 'Untitled') || '"';
+      end if;
+
+    when 'masterclass_enrollments' then
+      v_entity_type := 'masterclass_enrollment';
+      v_entity_id := coalesce(v_new->>'id', v_old->>'id');
+      select school_id into v_school_id
+        from public.users
+       where id = nullif(coalesce(v_new->>'user_id', v_old->>'user_id'), '')::uuid;
+      if tg_op = 'INSERT' then
+        v_action := 'enroll';
+        v_summary := 'Enrolled in masterclass';
+        v_diff := jsonb_build_object('masterclass_id', v_new->'masterclass_id');
+      else
+        v_action := 'unenroll';
+        v_summary := 'Cancelled masterclass enrollment';
+        v_diff := jsonb_build_object('masterclass_id', v_old->'masterclass_id');
+      end if;
+
+    else
+      return coalesce(new, old);
+  end case;
+
+  perform public.write_audit_log(
+    v_school_id,
+    v_action,
+    v_entity_type,
+    v_entity_id,
+    v_summary,
+    nullif(v_diff, '{}'::jsonb)
+  );
+
+  return coalesce(new, old);
+end;
+$$;
+
+revoke all on function public.audit_row_change() from public, anon, authenticated;
+
+drop trigger if exists trg_audit_schools on public.schools;
+create trigger trg_audit_schools after insert or update or delete on public.schools
+  for each row execute function public.audit_row_change();
+
+drop trigger if exists trg_audit_users on public.users;
+create trigger trg_audit_users after update or delete on public.users
+  for each row execute function public.audit_row_change();
+
+drop trigger if exists trg_audit_resources on public.resources;
+create trigger trg_audit_resources after insert or update or delete on public.resources
+  for each row execute function public.audit_row_change();
+
+drop trigger if exists trg_audit_sessions on public.tutoring_sessions;
+create trigger trg_audit_sessions after insert or update or delete on public.tutoring_sessions
+  for each row execute function public.audit_row_change();
+
+drop trigger if exists trg_audit_session_logs on public.session_logs;
+create trigger trg_audit_session_logs after insert or update or delete on public.session_logs
+  for each row execute function public.audit_row_change();
+
+drop trigger if exists trg_audit_school_shares on public.school_shares;
+create trigger trg_audit_school_shares after insert or update or delete on public.school_shares
+  for each row execute function public.audit_row_change();
+
+drop trigger if exists trg_audit_masterclasses on public.masterclasses;
+create trigger trg_audit_masterclasses after insert or update or delete on public.masterclasses
+  for each row execute function public.audit_row_change();
+
+drop trigger if exists trg_audit_masterclass_enrollments on public.masterclass_enrollments;
+create trigger trg_audit_masterclass_enrollments after insert or delete on public.masterclass_enrollments
+  for each row execute function public.audit_row_change();
+

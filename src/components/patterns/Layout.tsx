@@ -1,6 +1,6 @@
 import { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Award, BarChart3, BookOpen, Users, LayoutDashboard, LogOut } from 'lucide-react';
+import { Award, BarChart3, BookOpen, Users, LayoutDashboard, LogOut, ShieldCheck } from 'lucide-react';
 import { useAppStore } from '../../stores/appStore';
 import { signOutSupabase } from '../../lib/supabase';
 import { UserAvatar } from '../primitives/UserAvatar';
@@ -22,6 +22,10 @@ export function Layout({ children }: LayoutProps) {
   const location = useLocation();
   const { user, school, photoUrl, logout } = useAppStore();
   const isProfileActive = location.pathname === '/profile';
+  const desktopNavItems =
+    user?.role === 'admin'
+      ? [...navItems, { path: '/audit-logs', label: 'Audit Logs', mobileLabel: 'Logs', icon: ShieldCheck }]
+      : navItems;
 
   const handleLogout = async () => {
     await signOutSupabase().catch(() => {});
@@ -47,7 +51,7 @@ export function Layout({ children }: LayoutProps) {
 
           {/* Desktop Navigation — clean typography with bottom active bar */}
           <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 h-full">
-            {navItems.map((item) => {
+            {desktopNavItems.map((item) => {
               const isActive = location.pathname === item.path;
               return (
                 <Link
